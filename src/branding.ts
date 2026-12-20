@@ -13,4 +13,6 @@ export const SPINNER_URL =
 export const SPINNER_SIZE = process.env.AGENT_SPINNER_SIZE || "14px";
 
 export const WORKING_TEXT =
-  AGENT_NAME === "Claude" ? "Claude Code is working" : `${AGENT_NAME} is working`;
+  AGENT_NAME === "Claude"
+    ? "Claude Code is working"
+    : `${AGENT_NAME} is working`;
