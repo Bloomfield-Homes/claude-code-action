@@ -56,6 +56,66 @@ export function unescapeShellMeta(s: string): string {
   return s.replace(SHELL_META_UNESCAPE_RE, (c) => SHELL_META_UNESCAPE.get(c)!);
 }
 
+// shell-quote 1.10+ follows POSIX and ends a single-quoted string at the
+// first `'`, so `'Don\'t push'` swallows the rest of the line, including any
+// later --disallowedTools. Rewrite `\'` inside single quotes as `'\''`
+// (close, literal apostrophe, reopen) to keep the older reading.
+export function fixEscapedSingleQuotes(s: string): string {
+  let out = "";
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    if (quote === "'") {
+      if (c === "\\" && s[i + 1] === "'") {
+        out += "'\\''";
+        i++;
+        continue;
+      }
+      if (c === "'") quote = null;
+    } else if (c === "\\") {
+      out += c + (s[i + 1] ?? "");
+      i++;
+      continue;
+    } else if (quote === '"') {
+      if (c === '"') quote = null;
+    } else if (c === "'" || c === '"') {
+      quote = c;
+    }
+    out += c;
+  }
+  return out;
+}
+
+// shell-quote throws "Bad substitution" on an unclosed `${`. The retry hides
+// `$` so the whole string parses and later flags are kept.
+const DOLLAR_PLACEHOLDER = "\uE0FF";
+
+function parseShellArgsSafely(
+  input: string,
+): ReturnType<typeof parseShellArgs> {
+  try {
+    return parseShellArgs(input);
+  } catch (error) {
+    if (!(error instanceof Error) || !/Bad substitution/.test(error.message)) {
+      throw error;
+    }
+    return parseShellArgs(input.replaceAll("$", DOLLAR_PLACEHOLDER)).map(
+      (arg) => {
+        if (typeof arg === "string") {
+          return arg.replaceAll(DOLLAR_PLACEHOLDER, "$");
+        }
+        if (typeof arg === "object" && arg !== null && "pattern" in arg) {
+          return {
+            ...arg,
+            pattern: arg.pattern.replaceAll(DOLLAR_PLACEHOLDER, "$"),
+          };
+        }
+        return arg;
+      },
+    );
+  }
+}
+
 type McpConfig = {
   mcpServers?: Record<string, unknown>;
 };
@@ -138,7 +198,9 @@ export function parseClaudeArgsToExtraArgs(
   if (!claudeArgs?.trim()) return {};
 
   const result: Record<string, string | null> = {};
-  const args = parseShellArgs(escapeShellMeta(stripShellComments(claudeArgs)))
+  const args = parseShellArgsSafely(
+    escapeShellMeta(fixEscapedSingleQuotes(stripShellComments(claudeArgs))),
+  )
     .map((arg) => {
       if (typeof arg === "string") return unescapeShellMeta(arg);
       // With control metachars escaped above, the only non-string shell-quote

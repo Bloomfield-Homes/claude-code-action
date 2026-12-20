@@ -292,10 +292,9 @@ describe("parseSdkOptions", () => {
     });
   });
 
-  // Why both package.json files pin shell-quote to 1.9.0: from 1.10.0, parse()
-  // loses the disallowedTools after the first value without an error, and throws
-  // "Bad substitution" on the second. The fix in 1.11.0 is for quote(), which
-  // this repository doesn't call.
+  // From shell-quote 1.10.0, parse() ends a single-quoted string at `\'` and
+  // throws "Bad substitution" on an unclosed `${`. Either would drop the
+  // disallowedTools after it, so parseClaudeArgsToExtraArgs works around both.
   describe("disallowedTools after unusual quoting", () => {
     const cases: [string, string][] = [
       ["an escaped apostrophe in single quotes", String.raw`'Don\'t push'`],
