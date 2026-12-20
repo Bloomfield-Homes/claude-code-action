@@ -292,6 +292,26 @@ describe("parseSdkOptions", () => {
     });
   });
 
+  // From shell-quote 1.10.0, parse() ends a single-quoted string at `\'` and
+  // throws "Bad substitution" on an unclosed `${`. Either would drop the
+  // disallowedTools after it, so parseClaudeArgsToExtraArgs works around both.
+  describe("disallowedTools after unusual quoting", () => {
+    const cases: [string, string][] = [
+      ["an escaped apostrophe in single quotes", String.raw`'Don\'t push'`],
+      ["an unclosed ${ before a closed one", '"templates like ${a ${b}"'],
+    ];
+
+    for (const [name, value] of cases) {
+      test(`should keep disallowedTools after ${name}`, () => {
+        const result = parseSdkOptions({
+          claudeArgs: `--append-system-prompt ${value} --disallowedTools 'Bash(git push:*)'`,
+        });
+
+        expect(result.sdkOptions.disallowedTools).toEqual(["Bash(git push:*)"]);
+      });
+    }
+  });
+
   describe("mcp-config merging", () => {
     test("should pass through single mcp-config in extraArgs", () => {
       const options: ClaudeOptions = {
